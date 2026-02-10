@@ -1,0 +1,9 @@
+I want to create an MPI parallel program where the domain is a 2D  or 3D mesh divided into blocks of equal size. The specification of the mesh will be such that number of blocks will be a multiple of number of mpi ranks. Also, mesh will have equal number of blocks along each dimension. Mesh parameters and boundary conditions can be read in from a file "input.txt" in the following order
+number of dimensions-- to be stored in variable NDIM available in Grid_data module
+global bounds of the domain along each dimension - givne in a separate line for each axis - to be stored in gr_globalDomain(LOW:HIGH,NDIM) in Grid_data module
+number of blocks along each dimension  -- single integer in a line  -- needed only temporarily, not stored in Grid_data 
+number of cells in each block along each dimension  -- single integer in a line  -- needed only temporarity to determine gr_delta(NDIM) (the physical size of the cells) to be stored in Grid_data module
+boundary conditions on both faces along each dimension  -- two strings (one for each face) in separate lines for each axis -- to be stored in gr_DomainBC(LOW:HIGH,NDIM) in Grid_data module
+The bounds of individual blocks are to be stored in gr_blkBound(LOW:HIGH,NDIM,blockID), where local blockIDs for blocka are 1...gr_blkCount on every processor. Both these variables are also available in Grid_data module
+
+Once the grid is initialized print gr_mype followed by  blockID and the bounds for the block for each block on gr_mype

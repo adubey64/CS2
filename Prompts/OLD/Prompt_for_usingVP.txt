@@ -1,0 +1,69 @@
+
+
+
+Assume that gr_mype is the MPI rank of the local processor, and it is
+available to the routine through a use statement.
+Assume that particles data structure is stored in 2D array
+particles(PROPS, MAXPARTICLES)
+Also assume that 2 additional arrays lbuf and rbuf of identical size are available
+for buffering as needed
+
+Each particle in the array particles needs to be processed to see if it needs
+any virtual particles created. So it calls the routine
+gr_mirror_particles which has the following interface: 
+
+
+interface
+  subroutine gr_ptGenVP(NDIM, delta, particle, nVP, vpBuf, lost_real)
+    implicit none
+    integer,           intent(in)    :: NDIM
+    real,      intent(in)    :: delta         
+    real,      intent(inout) :: particle(:) 
+    integer,           intent(out)   :: nVP
+    real,      intent(out)   :: vpBuf(:, :)
+    logical,           intent(out)   :: lost_real
+  end subroutine gr_ptGenVP
+interface
+
+where NDIM is the dimension, delta is the cell size, particle is a
+single particle, nVP is the number of virtual particles, vpBuf has the
+generated virtual particles, and lost_real is true if the real
+particle left the domain.
+
+If lost_real is returned true, nothing further needs to be done for
+the particle, we move on to the next one.
+
+if lost_real is not true then the particle, and all of its virtual
+particles are checked to see if they stay on mype. Ones that stay on
+mype are moved to lbuf, those that are leaving mype are moved to rbuf
+the final inclusive count of real and virtual particles for lbuf is
+returned in lcount, and for rbuf is returned in rcount
+The routine itself should have the following iterface:
+
+interface 
+  subroutine gr_ptNewLocations(NDIM,delta,particles,npart,lbuf,lcount,rbuf,rcount)
+    implicit none
+    integer, intent(in) :: NDIM
+    real,      intent(in)    :: delta(:)         
+    real,      intent(in) :: particle(:,:)
+    integer, intent(in) :: npart
+    real, intent(out), dimension(:,:) :: lbuf,rbuf 
+    integer, intent(out) :: lcount,rcount
+  end subroutine gr_ptNewLocations
+end interface
+
+
+
+I want to write a routine where rank 0 read in a list of coordiates and
+broadcasts them to all the ranks. These are coordinates are meant to
+be positions of particles. Each rank then initializes particles by
+using the coordinates that overlap with any of the blocks resident on
+it. The particle attributes to be assigned are as defined in
+"constants.h". Don't code yet, first tell me what will you put in the
+code, and what values will you assign to the particle attributes.  
+
+
+I want to modify the routine that creates the parallel grid to also
+retain a global view. I have added an allocatable array in Grid_data called
+global_bounds(:,:,:,:)  which can be initialized as
+global_bounds(:,:,:,p) = gr_blkBound(:,:,:) for processor p. 

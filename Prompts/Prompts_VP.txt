@@ -1,0 +1,255 @@
+Code is to be written in Fortran
+
+Assume there is a file constants.h that defines several integer constants
+LOW -- 1 lower end
+HIGH -- 2 upper end
+MDIM -- 3 the maximum possible dimensionality
+IAXIS  -- x axis
+JAXIS  -- y axis
+KAXIS  -- z axis
+
+
+PERIODIC   -- periodic boundary condition
+REFLECTIVE -- reflective boundary condition
+OUTFLOW  -- outflow boundary condition
+HYDROSTATIC_NVREFL -- hydrostatic boundary condition
+
+There is another file simulation.h which defines a constant NDIM
+
+Constants are defined in preprocessor format, so whereever the
+constants are used the corresponding files should be included as
+
+#include "constants.h"  
+#include "simulation.h"
+
+
+Write a data module in a separate file called 
+Grid_data which includes the following variables
+
+integer gr_blkCount
+integer gr_domainBC sized as (LOW:HIGH, MDIM)
+   storing the boundary conditions defined above
+real gr_globalDomain(LOW:HIGH,MDIM) storing the bounds of the
+     global domain size
+real gr_blockBound(LOW:HIGH,MDIM,gr_blkCount)     
+gr_ptPosX -- index for  x coordinates of a point
+gr_ptPosY -- index for  y coordinates of a point
+gr_ptPosZ -- index for  z coordinates of a point
+gr_ptBlk -- index for  block associated with the point
+gr_ptProc -- index for  processor associated with the point
+gr_ptVP -- index for  indicating whether particle is real or virtual
+gr_ptCIC -- index for number of cells on which to deposit
+
+Write a routine gr_createDomain that creates a mesh for testing
+It prompts the user to specify
+the dimensions. If the returned value is 2, then it builds 
+mesh of size 64^2, if it is 3 it builds a mesh of size 64^3
+The mesh is to be divided into blocks where the size of the blocks is 16^2
+for a 2D mesh and 16^3 for a 3D mesh
+gr_blkCount is the total number of blocks created
+blocks are assumed to be numbered in a lexicographic order starting
+from lower left end of the domain to upper right hand.
+physical size of the domain is 0.0 to 64.0 along each dimension
+initialize gr_globalDomain with the global domain size
+assign the number of blocks to gr_blkCount
+allocate gr_blockBound array as defined
+initialize it with block bounds for each of the created blocks
+Print the blockID and bounds for each block 
+
+
+wherever any of these variables are used there should be a
+corresponding use statement for include Grid_data with an ONLY
+directive clearly specifying the variable being used  
+
+Now write a program that will create this domain and also create a
+makefille
+********visual inspection to make sure that it is doing the right thing*******
+
+now write a routine gr_xyzToBlock which takes coordinates of a point
+as input and returns the blockID of the block on which the point
+lies. If the point lies outside of the global domain it returns -1 for
+blockID
+
+modify main.f90 so that it repeatedly prompts the user for a
+coordinate, it then prints its blockID and the boundbox for the
+block. It exits the loop with returned value of blockID is -1
+********visual inspection to make sure that it is doing the right
+thing*******
+
+modify gr_createDomain to also initialize gr_domainBC, which contains
+boundary conditions. Along IAXIS boundaries are periodic, along JAXIS
+they are OUTFLOW, and if the mesh is 3D then along KAXIS they are REFLECTIVE
+
+Now write a stand-alone subroutine that takes blockID as input and
+returns the bound box  in a real array bbox(LOW:HIGH,MDIM) and the
+delta -- the physical size of the cell in real
+array(MDIM). delta(KAXIS) is set to 0 for a 2D mesh 
+
+
+Write a subroutine gr_createMirrors in a file
+gr_createMirrors.F90 which includes both files constants.h and
+simulation.h
+and it uses gr_domainBC and gr_globalDomain from Grid_data module
+
+inputs are integer real pos(NDIM), real bbnd(LOW,HIGH,MDIM), integer edgetype(NDIM)
+outputs are real tmp(NDIM,2^NDIM-1), and integer count
+
+make an integer array ISTRUE to collect axes that are not INTERIOR,
+initialize a ptr to 0
+Now loop over all axes and create a new value for the coordinate
+along each axis. If it is INTERIOR, newpos(axis)=pos(axis) 
+
+If it is not INTERIOR the coordinate is 
+newpos(axis) = 2.0 * bbox(edgetype(axis), axis) - pos(axis)
+If the newpos(axis) is outside the physical domain, then check for boundary
+condition, if the boundary condition is periodic then 
+newpos(axis) = newpos(axis) = gr_globalDomain(3 - edge(axis), axis) - &
+                         (gr_globalDomain(edge(axis), axis) - newpos(axis))
+ if it is any  other boundary condition change edgetype(axis) to INTERIOR
+and change newpos(axis) = pos(axis)
+if after handling boundary conditions edgetype is still not INTERIOR
+then increment ptr by 1, and set ISTRUE(ptr) = axis
+
+Now generate mirrors
+count = 2^ptr-1
+mirror(:,1:count)=pos(:) 
+
+for all i 1 to ptr
+  mirror(ISTRUE(i),i)=newpos(ISTRUE(i))
+
+if ptr > 1 then
+   mirror(ISTRUE(1),i+1)=newpos(ISTRUE(1))
+   mirror(ISTRUE(2),i+1)=newpos(ISTRUE(2))
+   
+if ptr > 2 then   
+   mirror(ISTRUE(1),i+2)=newpos(ISTRUE(1))
+   mirror(ISTRUE(3),i+2)=newpos(ISTRUE(3))
+
+   mirror(ISTRUE(2),i+3)=newpos(ISTRUE(2))
+   mirror(ISTRUE(3),i+3)=newpos(ISTRUE(3))
+
+   mirror(:, i+4) = newpos(:)
+
+
+Modify main.F90 to test gr_createMirrors.
+declare a real array edge(MDIM) and another mirrors(NDIM,2^NDIM-1)
+As before prompt the user to supply coordinates of a point repeatedly.
+If the supplied coordinates are outside the domain boundary exit.
+Otherwise find the blockID of the block on which the point resides
+Check if the point is within a distance of less than a cell from any of the
+block boundaries 
+if it is true for bbox(LOW,axis) mark edge(axis) LOW 
+if it is true for bbox(HIGH,axis) mark edge(axis) HIGH
+		otherwise mark edge(axis) INTERIOR
+if all edges are INTERIOR do nothing		
+if any of the edges is not INTERIOR call gr_createMirrors, and upon return
+print count and first mirrors(:,1:count)
+
+
+Now we want to add N particles to the domain arranged in an NDIM  lattice, where
+NDIM is the dimensionality of the mesh. Prompt the
+user for the value of N
+Particles are stored in a 2D array where the first dimension is
+attributes associated with the particle and second dimension keeps the
+count of the particles. The attributes are defined in Grid_data.F90 as
+gr_ptPosX -- index for  x coordinates of a point
+gr_ptPosY -- index for  y coordinates of a point
+gr_ptPosZ -- index for  z coordinates of a point
+gr_ptBlk -- index for  block associated with the point
+gr_ptProc -- index for  processor associated with the point
+gr_ptVP -- index for  indicating whether particle is real or virtual
+gr_ptCIC -- index for number of cells on which to deposit
+In all there are 7 attributes
+Add data structure for the particle in the data section of the module
+and add another public routine to the module which initializes the
+particles.
+
+Modify the routine so that it also finds the block in the mesh that
+the particle is overlapping with and adds the right blockID in gr_ptBlk.
+
+Once that is done for each particle print the first four attributes.
+
+Next write a routine that physically moves particles in the domain by
+X number of steps, X being specified by the user. For each step, each
+particle changes its position by -1.5 along each dimension. After each
+step check for each particle if it is in the same block or not. If it is not
+find its new block and print its new coordinates and block attributes
+
+
+
+
+***************************************************************************
+Write a subroutine that sorts particles in srcBuf into two
+buffers. localBuf gets the particles that are staying on the same
+processor, while destBuf gets particles that are moving to a different
+processor.
+
+Additionally, if makeVP is true we create mirror images for any
+particle that is close to any block boundary. 
+
+Provide extensive inline documentation in the routine.
+
+gr_ptPreSort(props,maxparticles,srcBuf, srcCount, localBuf,
+localCount, destBuf, destCount,makeVP)
+where input only  arguments are
+integer props, maxparticles, srcCount
+logical makeVP
+real srcBuf(props,maxparticles)
+
+output arguments are
+real localBuf(props,maxparticles),destBuf(props,maxparticles)
+integer localCount, destCount
+
+local variables are
+real pos(1:NDIM) to temporarily copy coordinates of the particle
+integer level(2^NDIM)
+integer blk(2^NDIM)
+integer proc(2^NDIM)
+integer edges(NDIM)
+real bbox(LOW:HIGH,MDIM)
+real delta (MDIM)
+tmp(NDIM,2^NDIM)
+logical inside
+
+loop over every particle in srcBuf
+   copy particle coordinates into pos
+   call Grid_getBlkInfo
+   check if the particle is still inside the block and 
+   copy it into localBuf it is
+   otherwise check if the particle is outside global boundary
+   if it is call gr_ptApplyBC. If the call returns with the block
+   number of the updated particle value as NONEXISTENT or LOST  then
+   move on to the next particle. If the call returns with any other
+   block number then check the returned value in processor number
+   if processor number is mype copy the particle to localBuf,
+   otherwise copy it to destBuf
+
+   if makeVP is true then further processing is needed
+   check if the particle is within a distance of less than a cell
+   from block boundaries
+   if it is true for bbox(LOW,axis) mark edge(axis) LOW
+   if it is true for bbox(HIGH,axis) mark edge(axis) HIGH
+		otherwise mark edge(axis) INTERIOR
+   if any of the edges is not INTERIOR call gr_createMirrors
+         loop over every mirror and 
+               call   gr_xyzToBlock(tmp(:,k),blk(k),proc(k),level(k)
+         when the loop is done find the minimum value in array level
+   and assign it to lev
+        again loop over every mirror
+	if proc(k) is mype copy particle to localBuf
+	otherwise copy it to destBuf
+	In the newly added particle change its attributes
+	gr_ptProc to Proc(k), gr_ptBlk(k) to blk(k), gr_ptVP to 1
+	and gr_ptCIC to 1 if level(k) is equal to lev, otherwise
+   change it to 2
+
+   return the final count of particles in localBuf in localNum and
+   that in destBuf to in destNum
+        
+         
+
+
+
+
+
+

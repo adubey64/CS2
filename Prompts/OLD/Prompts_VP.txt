@@ -1,0 +1,345 @@
+PROMPT 1:
+
+Code is to be written in Fortran
+
+Assume there is a file constants.h that defines several integer constants
+LOW -- 1 lower end
+HIGH -- 2 upper end
+MDIM -- 3 the maximum possible dimensionality
+IAXIS  -- x axis
+JAXIS  -- y axis
+KAXIS  -- z axis
+
+
+PERIODIC   -- periodic boundary condition
+REFLECTIVE -- reflective boundary condition
+OUTFLOW  -- outflow boundary condition
+
+Constants are defined in preprocessor format, so whereever the
+constants are used the corresponding files should be included as
+
+#include "constants.h"  
+
+PROMPT 2
+
+Write a data module in a file called 
+Grid_data.F90 which includes the following variables
+
+integer gr_blkCount -- number of blocks in the domain
+integer gr_domainBC sized as (LOW:HIGH, MDIM)
+   storing the boundary conditions as defined in constants.h
+real gr_globalDomain(LOW:HIGH,MDIM) storing the bounds of the
+     global domain size
+real gr_blkBound(LOW:HIGH,MDIM,gr_blkCount)     
+gr_ptPosX -- index for  x coordinates of a point
+gr_ptPosY -- index for  y coordinates of a point
+gr_ptPosZ -- index for  z coordinates of a point
+gr_ptBlk -- index for  block associated with the point
+gr_ptProc -- index for  processor associated with the point
+gr_ptVP -- index for  indicating whether particle is real or virtual
+gr_ptCIC -- index for number of cells on which to deposit
+
+
+PROMPT 3
+
+Write a routine gr_createDomain that creates a mesh for testing
+It prompts the user to specify
+the dimensions, the input is stored in integer variable NDIM.
+If the returned value is 2, then it builds 
+mesh of size 64^2, if it is 3 it builds a mesh of size 64^3
+The mesh is to be divided into blocks where the size of the blocks is 16^2
+for a 2D mesh and 16^3 for a 3D mesh
+blocks are assumed to be numbered in a lexicographic order starting
+from lower left end of the domain to upper right hand.
+physical size of the domain is 0.0 to 64.0 along each dimension
+initialize gr_globalDomain with the global domain size
+assign the number of blocks to gr_blkCount
+allocate gr_blockBound array as defined
+initialize it with block bounds for each of the created blocks
+Print the blockID and bounds for each block 
+
+
+wherever any of the variables from Grid_data are used there should be a
+corresponding use statement for include Grid_data with an ONLY
+directive clearly specifying the variable being used  
+
+
+PROMPT 4
+Now write a program that will create this domain and also create a
+makefille
+********visual inspection to make sure that it is doing the right thing*******
+
+PROMPT 5
+now write a routine gr_xyzToBlock which takes coordinates of a point
+as input and returns the blockID of the block on which the point
+lies. If the point lies outside of the global domain it returns -1 for
+blockID
+
+PROMPT 6
+Write a program that reads in domain and block specifications.
+It uses Grid_data module to have the variables.
+The format of the file to be read in is -
+first line contains NDIM
+the next line contains
+gr_globalDomain(LOW,IAXIS),gr_globalDomain(HIGH,IAXIS)
+the next line contains
+gr_globalDomain(LOW,JAXIS),gr_globalDomain(HIGH,JAXIS)
+if NDIM is 3 then the next line contains
+gr_globalDomain(LOW,KAXIS),gr_globalDomain(HIGH,KAXIS)
+the next line contains gr_blkCount
+next n lines have block specifications as printed out by 
+create_domain where n is equal to gr_blkCount
+
+The program first prompts user to provide the filename for the input
+then it repeatedly prompts the user to provide coordinates of a point
+and prints blockId and gr_blkBound(:,:,blockId). If the returned
+blockid is -1 the program exits
+
+***********this program becomes the test for checking correctness of
+           xyz mapping to the right block************************
+
+PROMPT 7
+write a subroutine to initialize boundary conditions for the domain,
+the boundary conditions will be provided by the user upon being
+prompted as strings. The strings will be "periodic", "reflective" or
+"outflow". You should put the corresponding integer constant defined
+in constants.h in the array gr_domainBC. Do not write any other code.
+
+Modify the routine so that instead of NDIM it takes axis as the input
+argument and assigns only one side and one axis at a time.
+
+PROMPT 8
+generalize gr_createDomain so that instead of assuming the sizes it
+can prompt the user for NDIM, gr_globalDomain, gr_domainBC, and gr_blkCount. In addition to creating
+blocks and filling in the gr_blkBound array, it should also initialize
+boundary conditions
+
+PROMPT 9 
+write a subroutine that has blockID as input and
+returns the bound box  in a real array bbox(LOW:HIGH,MDIM) and the
+delta -- the physical size of the cell in real
+array(MDIM). delta(KAXIS) is set to 0 for a 2D mesh 
+******** this is where there was a mistake in my prompt. I had not
+specified that there should be no assumption about the number of cells
+in the block. *********************
+
+follow up to PROMPT 9
+modify the subroutine assuming that the number of cells in the block is an input argument bsize(MDIM)
+
+PROMPT 10
+create a routine that implements the following logic:
+It assumes that it has access to gr_globalDomain and gr_domainBC from
+Grid data
+It is given a coordinate and deltas (cell sizes) as the input
+and it returns a logical variable "outside".  For each of the sides
+along all axes it checks if the coordinates are outside the
+domain, but less than one cell away from the domain.
+If the above condition is true, then it looks for boundary conditions
+at the side and the axis being processed. If boundary condition is
+OUTFLOW, then it sets outside to true and skips processing the
+remaining sides and axes. If boundary condition is REFELCTIVE it
+changes the coordinate to be in the mirroring position inside the
+domain. If the boundary condition is periodic it changes the
+coordinate to be in a mirroring position inside the domain at the
+opposit side. For both REFLECTIVE and PERIODIC boundaries the value of
+outside is false. 
+
+write a program that first calls create_domain and then prompts the user
+for a coordinate repeatedly until user gives a coordinate that has the
+value -100 along all axes. Once it has the coordinate it calls the
+routine gr_handleBoundary. If outside is returned true it prints "no
+new coordinate" otherwise it prints the new coordinates.
+
+********It got the periodic boundary condition calculation wrong so
+        here is the follow up prompt which resulted in correct
+        behavior *********************************************
+
+For the periodic boundary condition the computation of mirroring position is wrong. When the original position is 64.5 then the new position should be 0.5 because it needs to be inside the domain. Also add NDIM as input argument and only process NDIM axes not MDIM
+
+PROMPT 11
+
+create a routine that creates mirror images for a coordinate if the
+point is within a cell distance of the block boundaries. Here the inputs are
+block boundaries and the coordinates of the point. The logic for
+creating mirrors is as follows:
+if point is close to the side on only one axis it has one mirror. If
+the point is close to the side on two axes, it has one mirror each
+along those axes and another mirror along the plane that is formed by
+the two axes. If the point is close to all three axes, then it has
+mirrors along each of the axes, along each of the planes formed by the
+combination of axes and along the corner shared by all three axes.
+The routine returns the number of mirrors created and an array
+containing the coordinates of all the mirroring positions.
+******there was an error in specification here. I have not provided
+the cell size******************************
+modified prompt
+Modification is needed in gr_blockMirrors because cell size is not
+provided to determine if the point is close to the block boundary. The
+subroutine needs another argument delta(MDIM) which contains the cell
+size instead of determining it within the routine
+
+write a test by creating a 3d block, and different points
+that are close to boundaries of block. Generate mirroring positions
+for each of the point, and print them along with the original
+point. Select points such that all faces, edges and corners the covered.
+
+**************there were several compilation errors in the test
+              ****************
+
+The computation was wrong so a follow up prompt was
+
+
+The computation of mirror positions is wrong. If, for example the
+blockbounds are  <0,0,0><10,10,10>, the cell size is <2,2,2> then the
+following given points should return the mirrors as listed here.
+<1,3,3> has only one mirror <-1,3,3>
+<9,3,3> has only one mirror <11,3,3>
+<3,1,3> has only one mirror <3,-1,3?
+<3,3,9> has only one mirror <3,3,11>
+<1,1,3> has three mirrors <-1,1,3>, <1,-1,3> and <-1,-1,3>
+<3,1,9> has three mirrors <3,-1,9>,<3,1,11> and < 3, -1, 11>
+<1,1,1> has seven mirrors <-1,1,1>, <1,-1,1>, <1,1,-1><-1,-1,1>,
+<1,-1,-1><-1,1,-1> and <-1,-1,-1>
+<1,9,1> has seven mirrors <-1,9,1>, <1,11,1>, <1,9,-1><-1,11,1>,
+<1,11,-1><-1,9,-1> and <-1,11,-1>
+
+********* It was suggested asking the model what it understood by
+               mirrors, doing that and asking it to generate code
+               based on what it said models generated correct code
+               *********
+
+*** A major insight -- interact with the model until it articulates
+    what it thinks you are asking it to do and then ask it to generate
+    code ********
+
+PROMPT 12
+
+I have the following problem to solve — I am designing a new
+communication algorithm for particle-in-cell for astrophysical
+problems where particles carry mass and deposit density into the
+cartesian mesh. The cells that get the density deposition are -- the
+cell on which the particle is located, and its neighboring
+cells. Which neighboring cells (left or right along any axis) depends
+upon which edge from which the particle is less than 0.5*delta away,
+where delta is the physical size of the in cartesian mesh. Mesh is
+divided into boxes, each of the box also has halo cells surrounding it
+that are copied either from neighboring blocks, or are filled based on
+boundary conditions (BC) applied to the mesh. I need to determine all
+the cells which should have density deposited into them from every
+particle. Deposition happens on only one side of the neighboring cells
+along each dimension, that is if the particle is closer to the left
+side of the cell boundary, then it deposits only the left neighbor.
+
+
+For 1D mesh - density is deposited in at most
+two cells. if the particles is close to the block boundary then it
+deposits on one interior cell and one halo cell that are adjacent to
+one another. 
+
+For a 2D mesh, deposition occurs on 4 cells, one cell along each of
+the axes, and the cell that is diagonally across. If the particle is
+close to the block bounary along only one axes it will deposit on 
+halo cells coming from only one neighbor. If it is close to block boundary
+along both axes, halo cells would have come from three neighbors.
+
+For a 3D mesh, deposition occurs on 8 cells, one along each axis, one
+across each of the edges (xy, xz, yz), and one diagonally across. 
+
+Mesh can have one of three BCs: outflow, reflective or
+periodic, and a particle may be located close to the physical
+boundary. In 1D if the particle is in the interior cell then the
+following occurs
+outflow or reflective -- it only deposits into the interior, nothing to be deposited
+in the halo
+periodic -- halo comes from the block adjacent to the opposite side of
+the domain. Deposition happens on both the interior and the halo
+If the particles is in the halo cell then
+outflow --- no deposition occurs, the particle is lost to the domain
+reflective -- deposition occurs only on the interior cell
+periodic -- deposition occurs on both interior and halo cell.
+
+In 2D neighbors along each axis are handled as in 1D case, the neighbor
+along the diagonal has the following
+if either axis has outflow or reflective BC and the particles in on an
+interior cell then halos along corresponding axis/axes does not get a
+deposit
+if any axis has outflow BC and the particle is in the halo along that
+axis no deposition occurs, particles is lost to the domain.
+if any axis has reflective BC no deposition happens in the halo cells
+along that axis.
+Periodic boundaries always deposit on interiors and halo cells.
+
+I want to devise an algorithm where instead of doing the deposit on
+the halo cells, and then communicating updated halo cells back to the
+neighbors where they came from (effectively reverse halo cell fill), I
+want to create copies of the particle for each of the neighbors that
+have the affected halo cells.
+
+Please don't write code, but explain to me how you would organize the
+code first. Only after I am satisfied that you have understood the
+requirements correctly I will explicitly ask you to code.
+
+
+
+
+Now write the code in Fortran assuming that the following are available:
+A file constanst.h which contains
+
+#define LOW 1
+#define HIGH       2
+#define MDIM       3
+#define IAXIS      1
+#define JAXIS      2
+#define KAXIS      3
+
+#define PERIODIC   100
+#define REFLECTIVE 101
+#define OUTFLOW 102
+
+#define POSX_PART_PROP  1
+#define POSY_PART_PROP  2
+#define POSZ_PART_PROP  3
+#define BLK_PART_PROP   4
+#define PROC_PART_PROP  5
+#define VP_PART_PROP    6
+#define NUM_PART_PROPS  6
+
+And a module Grid_data
+
+module Grid_data
+  implicit none
+
+  integer                      :: gr_blkCount  !! total number of blocks on the rank
+  integer                      :: gr_domainBC(LOW:HIGH, MDIM)   !! boundary conditions 
+  real                           :: gr_globalDomain(LOW:HIGH, MDIM) !! domain bounds
+  real, allocatable        :: gr_blkBound(:,:,:) !! block bounds for each block on the rank
+  real, allocatable        :: particles(:,:) !! data structure for particles
+end Grid_data
+
+You can assume that all the data in Grid_data module has been initialized and the block are numbered in a lexicographic order on each rank
+You can also assume that a routine gr_xyzToBlock is available which
+has NDIM and pos(1:NDIM) as input and returns blockID and procID (both
+integer). particles array will have been allocated as
+allocate(particles(NUM_PART_PROPS,np) where np is the number of
+particles, and generated copies can be returned in an array
+vpBuf(NUM_PART_PROPS,7). vpBuf should only contain the virtual copies,
+not the original particle. 
+
+The interface of the routine that is returning the generated copies is 
+subroutine gr_makeMirrorsForParticle(NDIM, delta, particle, nVP, vpBuf, lost_real)
+    implicit none
+    integer,           intent(in)    :: NDIM
+    real(real64),      intent(in)    :: delta(MDIM)
+    real(real64),      intent(inout) :: particle(:)
+    integer,           intent(out)   :: nVP
+    real(real64),      intent(out)   :: vpBuf(:, :)
+    logical,           intent(out)   :: lost_real
+
+
+I need a minor correction. All the virtual particles should retain the
+coordinates of the original particles, only the block number should be
+that of the destination block. In case of periodic boundary condition,
+the destination block should be the block on the opposite side even
+though the virtual particle will be outside of it.
+
+
